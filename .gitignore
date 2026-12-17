@@ -1,0 +1,73 @@
+# ==========================================
+# Data & Datasets (STRICTLY EXCLUDED per Case Study Rules)
+# ==========================================
+data/
+*.csv
+*.xlsx
+*.xls
+*.parquet
+*.feather
+*.h5
+*.hdf5
+*.pkl
+*.pickle
+*.db
+*.sqlite
+*.sqlite3
+*.tsv
+*.zip
+*.tar.gz
+
+# Case study brief (marked "Prohibited from public disclosure")
+/[Pp][Dd][Ff]/
+/Data Science Case Study.pdf
+
+# Keep folder structure in Git using .gitkeep
+!data/.gitkeep
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!outputs/.gitkeep
+!outputs/predictions/.gitkeep
+!outputs/figures/.gitkeep
+!models/.gitkeep
+!reports/.gitkeep
+
+# ==========================================
+# Python & Environments
+# ==========================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+.venv/
+.conda/
+
+# ==========================================
+# Jupyter Notebook Checkpoints
+# ==========================================
+.ipynb_checkpoints/
+*/.ipynb_checkpoints/*
+
+# ==========================================
+# Trained Model Artifacts (Optional - remove if small & needed)
+# ==========================================
+*.joblib
+*.pt
+*.pth
+*.onnx
+*.bin
+
+# ==========================================
+# OS & IDE Files
+# ==========================================
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+.env

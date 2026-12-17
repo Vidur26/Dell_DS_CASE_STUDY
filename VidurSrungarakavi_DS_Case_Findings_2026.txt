@@ -1,0 +1,165 @@
+DELL KIT END DATE PREDICTION: RUNNING FINDINGS LOG
+==================================================
+Source material for the final presentation. Newest phase goes at the bottom.
+Full evidence and assumptions A1-A23: reports/VidurSrungarakavi_DS_Case_DataQualityNotes_2026.md
+
+
+HEADLINES SO FAR
+----------------
+1. Most orders kit quickly: 86% finish within 2 days; the average is 1.4 days.
+2. The day an order starts matters most: Saturday starts average 2.1 days,
+   Wednesday starts 1.0.
+3. Testing on randomly shuffled orders makes a model look much better than it is:
+   R2 0.26, against 0.06 when predicting genuinely future orders.
+4. Expected kit minutes do not behave as "per unit". Multiplying them by quantity
+   removes most of their signal.
+5. The selected model is off by 0.79 days on average and lands within 1 day of the
+   actual kit end date for 86% of future orders.
+6. A simple rule, the usual duration for each weekday, is almost as good on average
+   (0.79 days). The model's clear gain is fewer large misses (RMSE 1.49 vs 1.55).
+7. The features give almost no warning of long delays: orders that take 8 days or more are
+   predicted at about 1.5 days on average.
+
+
+PHASE 1: DATA CLEANING
+----------------------
+Rows: train 179,853 -> 177,727 (1.2% removed); inference 12,069, all kept in order.
+
+- Dates have no time of day, so durations are whole days (multiples of 1,440 min).
+- 734 orders end before they start, all on five start dates (562 on 2025-07-08).
+  The start date appears to have been overwritten. Dropped.
+- 1,392 orders started before 2025-03-10 appear only because they ran long
+  (average 3.3 days). Biased sample. Dropped.
+- 153 orders took over 14 days (longest 76). Kept as real delays and flagged; a
+  capped copy of the target is available for training.
+- Capacity has 191,934 rows for only 317 dates. Joining it directly would have
+  turned 180 thousand rows into 145 million. Reduced to one row per date.
+- Expected minutes are missing for 24.5% of raw train rows and 19.8% of inference
+  rows. Left missing and flagged.
+- Ship dates of 1900-01-01 (28 train, 1 inference) mean "missing".
+- 10 order pairs share the documented unique key but are separate product lines. Kept.
+- 4 orders had zero quantity. Replaced with the line quantity.
+- The calendar's site code (FCJ) differs from the orders' (KHO). Assumed to be masking.
+- Open question: Saturday is a very busy start day, Monday is slow, and some holidays
+  fall a day late. Dates may be shifted by one day. Nothing was adjusted.
+
+
+PHASE 2: FEATURE ENGINEERING AND VALIDATION
+-------------------------------------------
+Output: 28 default features, identical for train and inference. All 6 leakage and
+alignment checks pass.
+
+What relates to kit time (rank correlation with duration)
+- Weekend start                    0.36
+- Expected kit + build + burn      0.15
+- Order amount per unit            0.14
+- Expected kit minutes             0.13
+- Expected kit minutes x quantity  0.03
+- Quantity                        -0.04
+
+Switched off by default, and why
+- is_cfi: jumps from about 20% to 100% in October 2025 and is always 1 in inference.
+  Before the jump it had no relationship with kit time (correlation 0.001).
+- Shift hours and overtime: possibly recorded after the fact. They mostly repeat the
+  weekday pattern. Ask the business whether overtime is planned in advance.
+- Fiscal week and raw product family names: slightly worse on future orders.
+
+Validation
+- Three folds in time order, each predicting the next 33 days after a 2-day gap, like
+  the real inference period. No sales order is split across train and validation.
+
+Quick untuned model, average error on future orders
+                              MAE (days)   RMSE (days)   R2
+  Always predict the mean       0.96          1.56      -0.04
+  Diagnostic model              0.86          1.48       0.06
+  Same model, random split      0.68          1.20       0.26   <- misleading
+
+Watch out for
+- Orders in inference have far more time until their ship date: median 73 days,
+  against 12 in train and 37 in January 2026.
+- Inference has no holiday, end-of-quarter or IDC days, so those flags cannot help there.
+- Most single-feature gains are close to random noise. Do not oversell them.
+
+
+PHASE 3: MODELING, EVALUATION AND PREDICTIONS
+---------------------------------------------
+Selected: XGBoost, squared-error loss, uncapped target, 28 default features.
+Submission: outputs/predictions/VidurSrungarakavi_DS_Case_Predictions_2026.npy
+(12,069 kit end dates in inference row order).
+
+Results on future orders (whole-day predictions, average of three folds)
+                                 MAE (days)   RMSE (days)    R2    Within 1 day
+  BASELINES
+  Overall mean or median           0.89          1.64      -0.16       80%
+  Weekday median                   0.79          1.55      -0.03       85%
+  MODELS
+  Ridge regression                 0.79          1.50       0.04       86%
+  LightGBM (best version)          0.80          1.55      -0.02       85%
+  XGBoost (selected)               0.79          1.49       0.04       86%
+
+How sure are we?
+- Against the weekday rule: clearly fewer large misses (RMSE lower by 0.06 days, 95%
+  range 0.03 to 0.09), but no clear difference in average error.
+- Against Ridge: a tie. Ridge is a sound choice if a simpler model is preferred.
+
+Loss and target choices
+- Absolute-error loss predicts the typical day and scores better on unrounded MAE.
+  Squared-error loss is better on RMSE. Once rounded to whole days, MAE is similar.
+- Capping long durations at 14 days made little difference, so the raw target is used.
+
+Where the errors are
+- Friday starts are hardest (MAE 1.19 days); Monday starts are easiest among the
+  regular weekdays (0.51). Saturday is 0.84 and Wednesday 0.63.
+- The model runs about a quarter of a day early on average, because it cannot foresee
+  delays. Orders that take 4-7 days (7% of orders) are predicted 2.8 days too early.
+- Same-day completions (15% of orders) are never predicted either.
+- The late November to December fold, with its holidays, is the worst (MAE 0.90).
+  Inference has no listed holidays.
+
+What drives predictions
+- Start day matters far more than anything else. Expected minutes and order amount per
+  unit help a little. Most other features add almost nothing.
+
+Ship-date shift
+- Long lead times are far more common in inference. If validation had the same mix, MAE
+  would be about 0.84 instead of 0.79. Treat this as a rough estimate.
+- Dropping ship-date features makes the model slightly worse, so they stay.
+
+Inference predictions
+- 71% of orders at 1 day, 26% at 2 days, 2% at 3 or more days.
+
+
+PHASE 4: CHARTS FOR THE PRESENTATION
+------------------------------------
+Files: outputs/figures/VidurSrungarakavi_DS_Case_Fig1..Fig5_..._2026.png (300 dpi, sized
+for 13.33-inch wide slides). Rebuild with the notebook or python src/plots.py.
+
+Fig 1 DataCleaning: cleaning removed only 1.2% of training orders. 153 long delays kept.
+      Capacity went from 191,934 rows to 317.
+Fig 2 StartDay: Saturday starts take longest (2.1 days, Wednesday 1.0). Friday starts are
+      hardest to predict (MAE 1.19, Monday 0.51).
+Fig 3 FeatureSignal: start day matters most. Multiplying kit minutes by quantity drops the
+      correlation from 0.13 to 0.03. is_cfi jumps in October 2025.
+Fig 4 ModelComparison: XGBoost has the lowest error, but the weekday rule is close. Random
+      folds make the same test model look far better (R2 0.26 against 0.06).
+Fig 5 ErrorsAndPredictions: long delays are not foreseen. 20% of validation orders took 3+
+      days, but only 2% of inference orders are predicted to.
+
+Say this when presenting
+- Fig 3: shift hours show a strong correlation (-0.38) but mostly repeat the weekday
+  pattern. They are off because they may be recorded after the fact.
+- Fig 4: R2 0.26 and 0.06 come from an early test model. The selected model's R2 is 0.04.
+- Fig 5: the 0.24-day early bias covers all orders. Orders taking 4-7 days are predicted
+  2.8 days early.
+
+
+QUESTIONS FOR THE BUSINESS
+--------------------------
+- Is overtime planned before the day, or recorded afterwards?
+- What changed in is_cfi recording in October 2025?
+- What happened to kit start dates on 2025-07-08?
+- Is the estimated ship date ever revised after kitting starts?
+- Are order dates shifted by a day compared with the factory calendar?
+- Can we get data on part shortages, warehouse queues or order holds? Long delays cannot
+  be predicted without something like it.
+- Is missing a date early or late more costly? This decides whether to add a safety margin.
