@@ -56,5 +56,5 @@ Dell_DS_Case_Study_2026/
 - [x] Replace `YourName` in filenames with your actual name (`[YourName]_DS_Case_[Type]_2026.[ext]`)
 - [x] Ensure **only ONE main Jupyter Notebook** is included
 - [x] Export inference predictions as a **NumPy array** (`.npy`) in exact inference order
-- [ ] Include Executive Summary (`PDF` / `Word` / `PPT` / `README.md`)
+- [x] Include Executive Summary ([PDF report](reports/VidurSrungarakavi_DS_Case_Report_2026.pdf))
 - [ ] Verify `git status` shows **zero datasets** staged before pushing to public GitHub repo
